@@ -77,7 +77,7 @@
   .song-card .nm{font-size:16px;font-weight:700;}
   .song-card .meta{font-size:12px;opacity:.6;margin-top:4px;}
 
-  .hint{font-size:12px;opacity:.6;margin-top:6px;line-height:1.6;max-width:520px;}
+  .hint{font-size:12px;opacity:.6;margin:6px auto 0;line-height:1.6;max-width:520px;text-align:center;}
   .drop{position:fixed;inset:12px;border:2px dashed var(--accent);border-radius:16px;z-index:20;display:none;
     align-items:center;justify-content:center;font-size:20px;color:var(--accent);background:rgba(0,0,0,.4);}
   .drop.on{display:flex;}
@@ -121,13 +121,13 @@
     <div class="field"><span>音域范围</span><div class="ctrl"><select id="sRange"><option value="auto">自适应（默认）</option><option value="custom">自定义音域</option></select></div></div>
     <div class="field full" id="rangeCustom" style="display:none;"><span>最低音 / 最高音</span><div class="ctrl"><select id="sMin"></select><span>—</span><select id="sMax"></select></div></div>
     <div class="field"><span>下落速度</span><div class="ctrl"><input type="range" id="sSpeed" min="0.5" max="2" step="0.1"><b class="num" id="sSpeedVal">1.0x</b></div></div>
-    <div class="field"><span>玩法形式</span><div class="ctrl"><select id="sGameMode"><option value="fall">下落式（默认）</option><option value="ring">光圈收缩（原神风）</option><option value="shooter">飞机射击（弹幕拦截）</option></select></div></div>
+    <div class="field"><span>玩法形式</span><div class="ctrl"><select id="sGameMode"><option value="fall">下落式</option><option value="ring">光圈收缩</option><option value="shooter">飞机射击</option></select></div></div>
     <div class="field"><span>判定偏移</span><div class="ctrl"><input type="range" id="sOffset" min="-200" max="200" step="5"><b class="num" id="sOffsetVal">0 ms</b></div></div>
     <div class="field"><span>界面主题</span><div class="ctrl"><select id="sTheme"></select></div></div>
     <div class="field"><span>音色</span><div class="ctrl"><select id="sTimbre"></select></div></div>
     <div class="field"><span>按键形状</span><div class="ctrl"><select id="sKeyShape"><option value="rect">圆角矩形</option><option value="circle">圆形</option><option value="triangle">三角形</option><option value="diamond">菱形</option><option value="pentagon">五边形</option><option value="hexagon">六边形</option></select></div></div>
-    <div class="field"><span>音频分析方式</span><div class="ctrl"><select id="sAnalysis"><option value="auto">自动（默认：检测到服务器则用）</option><option value="local">浏览器本地（YIN 单音）</option><option value="server">Python 服务器（basic-pitch 复音）</option></select></div></div>
-    <div class="field full"><span>服务器地址</span><div class="ctrl"><input type="text" id="sServerUrl" placeholder="http://127.0.0.1:8000"><button class="btn ghost" id="btnTestServer" style="font-size:12px;padding:7px 12px;">测试连接</button><span id="serverStatus" style="font-size:12px;opacity:.75;"></span></div></div>
+    <div class="field"><span>音频分析方式</span><div class="ctrl"><select id="sAnalysis"><option value="auto">自动（检测到服务器则询问）</option><option value="local">浏览器本地（YIN 单音）</option><option value="server">Python 服务器（basic-pitch 复音）</option></select></div></div>
+    <div class="field full"><span>服务器地址<br><small style="opacity:.6;font-size:11px;font-weight:400;">检测到 Python 服务器时上传后会询问用哪种方式；否则默认浏览器本地识别</small></span><div class="ctrl"><input type="text" id="sServerUrl" placeholder="http://127.0.0.1:8000"><button class="btn ghost" id="btnTestServer" style="font-size:12px;padding:7px 12px;">测试连接</button><button class="btn ghost" id="btnOpenServer" style="font-size:12px;padding:7px 12px;">打开页面</button><span id="serverStatus" style="font-size:12px;opacity:.75;"></span></div></div>
     <div class="field"><span>背景</span><div class="ctrl">
       <select id="sBg"><option value="default">跟随主题</option><option value="image">自定义图片</option></select></div></div>
     <div class="field full" id="bgUrlRow" style="display:none;"><span>背景图片 URL</span><div class="ctrl"><input type="text" id="sBgUrl" placeholder="https://…/bg.jpg"></div></div>
@@ -165,6 +165,17 @@
   </div>
 </div>
 
+<div id="analysisDialog" class="screen hidden">
+  <div class="glass" style="width:min(92vw,460px);">
+    <h2>选择分析方式</h2>
+    <p style="opacity:.8;font-size:14px;margin:-4px 0 8px;">检测到本地 Python 服务器，请选择分析方式</p>
+    <div class="btn-row" style="margin-top:12px;">
+      <button class="btn" id="btnUseServer">用 Python 服务器分析</button>
+      <button class="btn ghost" id="btnUseLocal">浏览器本地分析</button>
+    </div>
+  </div>
+</div>
+
 <div id="pause" class="screen hidden">
   <div class="glass" style="width:min(90vw,380px);">
     <h2>已暂停</h2>
@@ -172,6 +183,7 @@
       <button class="btn" id="btnResume">继续</button>
       <button class="btn ghost" id="btnRestart">重新开始</button>
       <button class="btn ghost" id="btnPauseSettings">设置</button>
+      <button class="btn ghost" id="btnFinish">立即结束</button>
       <button class="btn ghost" id="btnQuit">返回主页</button>
     </div>
   </div>
@@ -458,6 +470,15 @@ function askClipRange(duration){
     document.getElementById('btnClipCancel').onclick=()=>done(null);
   });
 }
+function askAnalysisMode(){
+  return new Promise(resolve=>{
+    const dlg=document.getElementById('analysisDialog');
+    dlg.classList.remove('hidden');
+    const done=(v)=>{ dlg.classList.add('hidden'); resolve(v); };
+    document.getElementById('btnUseServer').onclick=()=>done('server');
+    document.getElementById('btnUseLocal').onclick=()=>done('local');
+  });
+}
 async function loadFile(file){
   if(!file)return;
   try{ ensureCtx(); const buf=await file.arrayBuffer(); const audio=await audioCtx.decodeAudioData(buf);
@@ -474,7 +495,14 @@ async function loadFile(file){
     const sr=audio.sampleRate;
     const seg=mono.subarray(Math.floor(a*sr), Math.floor(b*sr));
     setBusy('分析音高与节奏中…'); showProgress(true);
-    const useServer=(S.analysisMode==='server')||(S.analysisMode==='auto'&&await detectServer(S.serverUrl));
+    let useServer=false;
+    if(S.analysisMode==='server'){ useServer=true; }
+    else if(S.analysisMode==='local'){ useServer=false; }
+    else{
+      const detected=await detectServer(S.serverUrl);
+      if(detected){ useServer = (await askAnalysisMode())==='server'; }
+      else{ useServer=false; }
+    }
     if(useServer){
       try{
         const allNotes=await analyzeWithServer(file);
@@ -543,6 +571,12 @@ function pause(){ if(!playing||paused)return; paused=true; if(audioCtx)audioCtx.
 function resume(){ if(!paused)return; paused=false; if(audioCtx)audioCtx.resume(); document.getElementById('pause').classList.add('hidden'); }
 function quitToTitle(){ stopBacking(); if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume();
   playing=false; paused=false; document.getElementById('pause').classList.add('hidden'); showTitle(); }
+function immediateFinish(){
+  if(audioCtx && audioCtx.state==='suspended') audioCtx.resume();
+  paused=false;
+  document.getElementById('pause').classList.add('hidden');
+  finish();
+}
 
 function hitLane(lane){
   if(!playing||paused)return; const t=songNow(); let best=null,bestD=Infinity;
@@ -633,9 +667,12 @@ function renderGame(){
     if(combo>=2){ ctx.font='900 30px sans-serif'; ctx.fillStyle=accent; ctx.fillText(combo+' COMBO',20,50); }
     const ww=Math.min(W-40,320); ctx.fillStyle=track; roundRect(ctx,W-ww-20,20,ww,8,4); ctx.fill();
     const pr=Math.min(1,songTime/duration); ctx.fillStyle=accent; roundRect(ctx,W-ww-20,20,ww*pr,8,4); ctx.fill();
+    ctx.fillStyle=getCss('--text'); ctx.font='13px sans-serif'; ctx.textAlign='right'; ctx.textBaseline='top';
+    ctx.fillText(fmtTime(songTime)+' / '+fmtTime(duration), W-20, 34);
     ctx.fillStyle=keyBg; roundRect(ctx,W-46,60,34,34,8); ctx.fill();
     ctx.fillStyle=getCss('--text'); ctx.font='bold 18px sans-serif'; ctx.fillText('❚❚',W-34,66);
     ctx.restore(); } }
+function fmtTime(s){ s=Math.max(0,Math.floor(s||0)); const m=Math.floor(s/60), ss=s%60; return m+':'+String(ss).padStart(2,'0'); }
 function getCss(v){ return getComputedStyle(document.body).getPropertyValue(v).trim()||'#fff'; }
 function drawNotes(t, app, pad, w){
   if(S.gameMode==='ring') drawRingNotes(t,app,pad,w);
@@ -802,6 +839,7 @@ document.getElementById('btnResume').onclick=resume;
 document.getElementById('btnRestart').onclick=()=>{ resume(); if(curSong)loadSong(curSong); else startGame(); };
 document.getElementById('btnPauseSettings').onclick=()=>{ document.getElementById('pause').classList.add('hidden'); openSettings('pause'); };
 document.getElementById('btnQuit').onclick=quitToTitle;
+document.getElementById('btnFinish').onclick=immediateFinish;
 document.getElementById('fileInput').addEventListener('change',e=>{ if(e.target.files[0])loadFile(e.target.files[0]); e.target.value=''; });
 
 /* 内置曲目列表 */
@@ -866,6 +904,7 @@ document.getElementById('sTimbre').addEventListener('change',e=>{ S.timbre=e.tar
 document.getElementById('sKeyShape').addEventListener('change',e=>{ S.keyShape=e.target.value; });
 document.getElementById('sAnalysis').addEventListener('change',e=>{ S.analysisMode=e.target.value; });
 document.getElementById('sServerUrl').addEventListener('change',e=>{ S.serverUrl=e.target.value.trim()||'http://127.0.0.1:8000'; });
+document.getElementById('btnOpenServer').onclick=()=>{ window.open(S.serverUrl.replace(/\/$/,'')+'/docs', '_blank'); };
 document.getElementById('btnTestServer').onclick=async()=>{
   const btn=document.getElementById('btnTestServer'), st=document.getElementById('serverStatus');
   btn.disabled=true; btn.textContent='检测中…'; st.textContent='';
