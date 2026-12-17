@@ -211,6 +211,7 @@
   var pollingTimer = null;
   var triggering = false;
   var validating = false;
+  var activeRunId = null;
 
   var $ = function (id) { return document.getElementById(id); };
   var triggerBtn = $('trigger-btn');
@@ -348,7 +349,10 @@
       $('token-set').hidden = true;
       $('trigger-desc').textContent = '第一次使用请先在下方配置一个只允许触发 Actions 的令牌。配置后点一次按钮即可开始。';
     }
-    triggerBtn.disabled = !token || triggering;
+    triggerBtn.disabled = !token || triggering || !!activeRunId;
+    if (!triggering) {
+      triggerBtn.textContent = activeRunId ? '⏳ 运行中，请稍候…' : '🚀 立即生成并发送';
+    }
   }
 
   function stopPolling() {
@@ -360,7 +364,10 @@
     try {
       var run = await fetchRun(token, runId);
       lastKnownRunIds[run.id] = true;
+      if (run.status !== 'completed') activeRunId = run.id;
+      else if (activeRunId === run.id) activeRunId = null;
       renderRun(run);
+      updateTokenUI();
       if (run.status !== 'completed') {
         pollingTimer = setTimeout(function () { pollRun(runId); }, 5000);
       }
@@ -377,8 +384,17 @@
       runs.forEach(function (r) { lastKnownRunIds[r.id] = true; });
       if (runs.length) {
         renderRun(runs[0]);
-        if (runs[0].status !== 'completed') pollRun(runs[0].id);
+        if (runs[0].status !== 'completed') {
+          activeRunId = runs[0].id;
+          updateTokenUI();
+          pollRun(runs[0].id);
+        } else {
+          activeRunId = null;
+          updateTokenUI();
+        }
       } else {
+        activeRunId = null;
+        updateTokenUI();
         runBox.classList.remove('show');
       }
       return runs[0] || null;
@@ -416,6 +432,10 @@
       }
       if (newRun) {
         renderRun(newRun);
+        if (newRun.status !== 'completed') {
+          activeRunId = newRun.id;
+          updateTokenUI();
+        }
         showMessage(triggerMsg, '已触发！运行开始后大约 1–2 分钟发送邮件。完成后这里会显示「成功」。', 'ok');
         if (newRun.status !== 'completed') pollRun(newRun.id);
       } else {
@@ -470,6 +490,7 @@
   $('clear-token-btn').addEventListener('click', function () {
     stopPolling();
     token = '';
+    activeRunId = null;
     try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
     runBox.classList.remove('show');
     clearMessage(triggerMsg);
