@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>B站每日简报 · 一键推送</title>
+<style>
+  :root {
+    --pink: #fb7299;
+    --pink-dark: #e75b83;
+    --blue: #00aeec;
+    --ink: #18191c;
+    --muted: #69707b;
+    --line: #e7eaf0;
+    --bg: #f4f6fb;
+    --card: #ffffff;
+    --ok: #117b55;
+    --ok-bg: #eafaf3;
+    --warn: #9a5b00;
+    --warn-bg: #fff8e6;
+    --bad: #b42318;
+    --bad-bg: #fff1f0;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    padding: 32px 16px 56px;
+    background:
+      radial-gradient(720px 360px at 15% -5%, rgba(0,174,236,.16), transparent 70%),
+      radial-gradient(720px 420px at 95% 5%, rgba(251,114,153,.2), transparent 70%),
+      var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+    line-height: 1.65;
+  }
+  .shell { max-width: 720px; margin: 0 auto; }
+  .hero { padding: 12px 4px 22px; }
+  .eyebrow { color: var(--pink-dark); font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+  h1 { margin: 8px 0 8px; font-size: clamp(28px, 6vw, 42px); line-height: 1.2; letter-spacing: -.02em; }
+  .tagline { margin: 0; color: #3f4651; font-size: 16px; }
+  .pipeline {
+    display: inline-block; margin-top: 14px; padding: 7px 12px;
+    color: #43505f; background: rgba(255,255,255,.78); border: 1px solid rgba(255,255,255,.9);
+    border-radius: 999px; font-size: 12.5px; box-shadow: 0 2px 12px rgba(31,42,68,.05);
+  }
+  .card {
+    margin: 16px 0; padding: 24px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+    box-shadow: 0 14px 40px rgba(30,42,68,.07);
+  }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h2 { margin: 0; font-size: 20px; line-height: 1.4; }
+  p { margin: 10px 0; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+    padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
+  }
+  .pill-gray { background: #eef1f5; color: #5e6672; }
+  .pill-green { background: var(--ok-bg); color: var(--ok); }
+  .pill-ok { background: var(--ok-bg); color: var(--ok); }
+  .pill-warn { background: var(--warn-bg); color: var(--warn); }
+  .pill-bad { background: var(--bad-bg); color: var(--bad); }
+  .primary {
+    width: 100%; margin-top: 14px; padding: 18px 20px;
+    border: 0; border-radius: 14px; cursor: pointer;
+    background: linear-gradient(135deg, var(--pink), var(--pink-dark));
+    color: #fff; font: inherit; font-size: 20px; font-weight: 800; letter-spacing: .02em;
+    box-shadow: 0 12px 28px rgba(251,114,153,.32);
+    transition: transform .12s ease, box-shadow .12s ease, opacity .12s ease;
+  }
+  .primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 16px 34px rgba(251,114,153,.4); }
+  .primary:active:not(:disabled) { transform: translateY(1px); }
+  .primary:disabled { cursor: not-allowed; opacity: .5; box-shadow: none; }
+  .primary.busy { opacity: .82; }
+  .secondary {
+    margin-top: 10px; padding: 11px 16px; border: 0; border-radius: 10px;
+    cursor: pointer; background: #1f2937; color: #fff; font: inherit; font-weight: 700;
+  }
+  .secondary:hover { background: #111827; }
+  .secondary:disabled { opacity: .5; cursor: not-allowed; }
+  .text-btn {
+    padding: 4px 0; border: 0; background: transparent; color: var(--pink-dark);
+    cursor: pointer; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px;
+  }
+  .message { margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 14px; display: none; }
+  .message.show { display: block; }
+  .message.ok { background: var(--ok-bg); color: var(--ok); }
+  .message.info { background: #eff8ff; color: #175cd3; }
+  .message.warn { background: var(--warn-bg); color: var(--warn); }
+  .message.bad { background: var(--bad-bg); color: var(--bad); }
+  .run { display: none; margin-top: 16px; padding: 14px; background: #fafbfc; border: 1px solid var(--line); border-radius: 12px; }
+  .run.show { display: block; }
+  .run-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+  .run-number { font-weight: 800; }
+  .run-meta { margin-top: 6px; color: var(--muted); font-size: 13px; }
+  .run-link { display: inline-block; margin-top: 8px; color: var(--blue); font-weight: 700; text-decoration: none; }
+  .run-link:hover { text-decoration: underline; }
+  .run-actions { margin-top: 8px; }
+  label { display: block; margin-top: 16px; font-weight: 700; font-size: 14px; }
+  input[type="password"], input[type="text"] {
+    width: 100%; margin-top: 6px; padding: 12px 12px; border: 1px solid #cfd6e0; border-radius: 10px;
+    font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #111827; background: #fff;
+  }
+  input[type="password"]:focus, input[type="text"]:focus { outline: 3px solid rgba(0,174,236,.22); border-color: var(--blue); }
+  ol { padding-left: 22px; margin: 8px 0; }
+  li { margin: 5px 0; }
+  code { padding: 1px 5px; background: #f2f4f8; border-radius: 4px; font-size: .92em; }
+  a { color: #0077b6; }
+  details { margin-top: 16px; border-top: 1px dashed var(--line); padding-top: 12px; }
+  summary { cursor: pointer; font-weight: 700; color: #3f4651; }
+  footer { padding: 8px 4px; color: #7a8492; font-size: 12.5px; text-align: center; }
+  footer a { color: #547287; }
+  .actions-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 10px; }
+  @media (max-width: 520px) {
+    body { padding: 20px 12px 36px; }
+    .card { padding: 18px; border-radius: 14px; }
+    .primary { font-size: 18px; padding: 16px 14px; }
+  }
+</style>
+</head>
+<body>
+<main class="shell">
+  <header class="hero">
+    <div class="eyebrow">definelzx.github.io · 小工具</div>
+    <h1>📺 B站每日简报</h1>
+    <p class="tagline">点一下按钮，立刻让 GitHub Actions 生成今天的 B站简报，并发到你的 QQ 邮箱。</p>
+    <div class="pipeline">关注动态视频 → B站热门榜 → 字幕·评论·弹幕 → DeepSeek → QQ邮箱</div>
+  </header>
+
+  <section class="card" aria-labelledby="trigger-title">
+    <div class="card-head">
+      <h2 id="trigger-title">一键推送</h2>
+      <span id="token-badge" class="pill pill-gray">未配置触发令牌</span>
+    </div>
+    <p class="muted" id="trigger-desc">第一次使用请先在下方配置一个只允许触发 Actions 的令牌。配置后点一次按钮即可开始。</p>
+    <button id="trigger-btn" class="primary" type="button" disabled>🚀 立即生成并发送</button>
+    <div id="trigger-message" class="message" role="status" aria-live="polite"></div>
+
+    <div id="run-box" class="run" aria-live="polite">
+      <div class="run-top">
+        <span class="run-number" id="run-number"></span>
+        <span class="pill pill-gray" id="run-status"></span>
+      </div>
+      <div class="run-meta" id="run-meta"></div>
+      <a id="run-link" class="run-link" href="#" target="_blank" rel="noopener noreferrer">在 GitHub 查看运行日志 →</a>
+      <div class="run-actions">
+        <button id="refresh-run-btn" class="text-btn" type="button">刷新状态</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="token-title">
+    <div class="card-head">
+      <h2 id="token-title">触发令牌设置</h2>
+      <span class="pill pill-gray">仅保存在本机</span>
+    </div>
+
+    <div id="token-unset">
+      <p>这是一个纯静态的 GitHub Pages 页面，不能把任何密钥写进网页源代码。请生成一个<b>仅限本项目</b>的 GitHub Fine-grained PAT，页面只会将它保存在当前浏览器的 <code>localStorage</code> 中，并直接请求 <code>api.github.com</code>。</p>
+      <ol>
+        <li>打开 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">GitHub → 新建 Fine-grained personal access token</a>。</li>
+        <li>Token name 填 <code>bili-brief-trigger</code>；Resource owner 选 <code>definelzx</code>；Expiration 选一个期限（如 90 天）。</li>
+        <li>Repository access → Only select repositories → 只选 <code>bilibili-daily-brief</code>。</li>
+        <li>Repository permissions → <b>Actions: Read and write</b>；Metadata 会自动变为 Read-only。</li>
+        <li>点 Generate token，复制 <code>github_pat_…</code> 开头的令牌，粘贴到下面。</li>
+      </ol>
+      <label for="token-input">粘贴 Fine-grained personal access token</label>
+      <input id="token-input" type="password" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="github_pat_…">
+      <button id="save-token-btn" class="secondary" type="button">验证并保存令牌</button>
+      <div id="token-message" class="message" role="status" aria-live="polite"></div>
+      <p class="muted">安全提示：令牌不写入网页源码，也不会发到 GitHub 以外的域名；但本机浏览器和本页面脚本可以读取它。请不要在公共电脑上保存；不用时点下方「清除本机保存的令牌」，或到 GitHub 设置里 Revoke。</p>
+    </div>
+
+    <div id="token-set" hidden>
+      <p>✅ 触发令牌已保存在当前浏览器（<span id="token-hint"></span>）。</p>
+      <button id="clear-token-btn" class="text-btn" type="button">清除本机保存的令牌</button>
+    </div>
+
+    <details>
+      <summary>令牌权限不足 / 报错怎么办？</summary>
+      <p class="muted">本页需要读取 workflow 运行状态并触发 <code>workflow_dispatch</code>：请确认令牌的 Repository access 包含 <code>bilibili-daily-brief</code>，且 <b>Actions 权限是 Read and write</b>。如果仍然 403/404，可以再给 <b>Contents: Read-only</b> 后重试。令牌过期后重新生成并在这里清除旧令牌、粘贴新令牌即可。</p>
+      <p class="muted">如果你不想在浏览器里保存令牌，可以把触发逻辑搬到 Cloudflare Worker 等免费服务里，令牌只保存在服务端；那需要你有一个 Cloudflare 账号来部署。</p>
+    </details>
+  </section>
+
+  <footer>
+    只负责触发已经配置好的 GitHub Actions · 不会展示或上传你的任何密钥 · 每次运行照常产生 DeepSeek 用量
+    <br><a href="https://github.com/definelzx/bilibili-daily-brief/actions" target="_blank" rel="noopener noreferrer">打开 Actions 运行记录</a> · <a href="/">返回首页</a>
+  </footer>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  var CFG = {
+    owner: 'definelzx',
+    repo: 'bilibili-daily-brief',
+    workflow: 'daily.yml',
+    ref: 'main'
+  };
+  var API = 'https://api.github.com';
+  var TOKEN_KEY = 'biliBriefGhToken.v1';
+  var token = '';
+  try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { token = ''; }
+  var lastKnownRunIds = {};
+  var pollingTimer = null;
+  var triggering = false;
+  var validating = false;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var triggerBtn = $('trigger-btn');
+  var triggerMsg = $('trigger-message');
+  var tokenMsg = $('token-message');
+  var tokenInput = $('token-input');
+  var saveTokenBtn = $('save-token-btn');
+  var tokenBadge = $('token-badge');
+  var runBox = $('run-box');
+  var runNumber = $('run-number');
+  var runStatus = $('run-status');
+  var runMeta = $('run-meta');
+  var runLink = $('run-link');
+
+  function showMessage(el, text, kind) {
+    el.textContent = text;
+    el.className = 'message show ' + (kind || 'info');
+  }
+  function clearMessage(el) {
+    el.textContent = '';
+    el.className = 'message';
+  }
+  function sleep(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+
+  function headers(t) {
+    return {
+      'Accept': 'application/vnd.github+json',
+      'Authorization': 'Bearer ' + t,
+      'X-GitHub-Api-Version': '2022-11-28'
+    };
+  }
+
+  function explainError(status, body) {
+    var detail = body && body.message ? '（' + body.message + '）' : '';
+    if (status === 401) return '令牌无效或已过期（401）。请清除本机令牌后重新生成并粘贴。' + detail;
+    if (status === 403) return '没有权限（403）。请确认 Fine-grained token 已选择 bilibili-daily-brief 仓库，并把 Actions 设为 Read and write。' + detail;
+    if (status === 404) return '没有找到仓库或无权访问（404）。请确认令牌的 Repository access 包含 bilibili-daily-brief 且 Actions 为 Read and write。' + detail;
+    if (status === 422) return 'GitHub 拒绝了请求（422）' + detail;
+    return 'GitHub API 返回 HTTP ' + status + detail;
+  }
+
+  async function apiFetch(t, path, options) {
+    var opts = options || {};
+    var init = {
+      method: opts.method || 'GET',
+      headers: headers(t),
+      cache: 'no-store'
+    };
+    if (opts.body !== undefined) {
+      init.headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(opts.body);
+    }
+    var resp;
+    try {
+      resp = await fetch(API + path, init);
+    } catch (err) {
+      throw new Error('网络请求失败，请检查能否访问 api.github.com。' + (err && err.message ? ' ' + err.message : ''));
+    }
+    if (resp.status === 204) return null;
+    var data = null;
+    try { data = await resp.json(); } catch (err) { data = null; }
+    if (!resp.ok) {
+      throw new Error(explainError(resp.status, data));
+    }
+    return data;
+  }
+
+  function runsPath(perPage) {
+    return '/repos/' + CFG.owner + '/' + CFG.repo + '/actions/workflows/' + CFG.workflow + '/runs?per_page=' + (perPage || 1);
+  }
+  async function fetchRuns(t, perPage) {
+    var data = await apiFetch(t, runsPath(perPage));
+    return (data && Array.isArray(data.workflow_runs)) ? data.workflow_runs : [];
+  }
+  async function fetchRun(t, id) {
+    return apiFetch(t, '/repos/' + CFG.owner + '/' + CFG.repo + '/actions/runs/' + id);
+  }
+
+  function formatDate(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return iso || '';
+    return d.toLocaleString('zh-CN', { hour12: false });
+  }
+  function statusText(run) {
+    if (!run) return { text: '未知', cls: 'pill-gray' };
+    if (run.status === 'completed') {
+      var map = {
+        success: ['成功', 'pill-ok'],
+        failure: ['失败', 'pill-bad'],
+        cancelled: ['已取消', 'pill-warn'],
+        skipped: ['已跳过', 'pill-warn'],
+        timed_out: ['超时', 'pill-bad'],
+        action_required: ['需要操作', 'pill-warn'],
+        neutral: ['已完成', 'pill-gray'],
+        stale: ['已过期', 'pill-gray']
+      };
+      var hit = map[run.conclusion] || [run.conclusion || '已完成', 'pill-gray'];
+      return { text: hit[0], cls: hit[1] };
+    }
+    if (run.status === 'in_progress') return { text: '运行中', cls: 'pill-warn' };
+    if (run.status === 'queued' || run.status === 'waiting' || run.status === 'pending' || run.status === 'requested') return { text: '排队中', cls: 'pill-warn' };
+    return { text: run.status || '未知', cls: 'pill-gray' };
+  }
+
+  function renderRun(run) {
+    if (!run) { runBox.classList.remove('show'); return; }
+    runBox.classList.add('show');
+    runNumber.textContent = '运行 #' + (run.run_number != null ? run.run_number : run.id);
+    var st = statusText(run);
+    runStatus.textContent = st.text;
+    runStatus.className = 'pill ' + st.cls;
+    var bits = ['触发方式：' + (run.event === 'workflow_dispatch' ? '手动一键推送' : (run.event || '未知'))];
+    if (run.created_at) bits.push('创建时间：' + formatDate(run.created_at));
+    if (run.status === 'completed' && run.updated_at) bits.push('完成时间：' + formatDate(run.updated_at));
+    if (run.status === 'completed' && run.conclusion === 'success') bits.push('邮件应该已经发出，请查收 QQ 邮箱');
+    if (run.status === 'completed' && run.conclusion !== 'success') bits.push('运行没有成功，请点下面的链接查看日志或失败告警邮件');
+    runMeta.textContent = bits.join(' · ');
+    runLink.href = run.html_url || ('https://github.com/' + CFG.owner + '/' + CFG.repo + '/actions');
+  }
+
+  function updateTokenUI() {
+    if (token) {
+      tokenBadge.textContent = '令牌已配置';
+      tokenBadge.className = 'pill pill-green';
+      $('token-unset').hidden = true;
+      $('token-set').hidden = false;
+      $('token-hint').textContent = '尾号 ' + token.slice(-4);
+      $('trigger-desc').textContent = '点一次按钮：触发云端生成今日简报并发送到 QQ 邮箱。运行状态会在下面自动更新。';
+    } else {
+      tokenBadge.textContent = '未配置触发令牌';
+      tokenBadge.className = 'pill pill-gray';
+      $('token-unset').hidden = false;
+      $('token-set').hidden = true;
+      $('trigger-desc').textContent = '第一次使用请先在下方配置一个只允许触发 Actions 的令牌。配置后点一次按钮即可开始。';
+    }
+    triggerBtn.disabled = !token || triggering;
+  }
+
+  function stopPolling() {
+    if (pollingTimer) { clearTimeout(pollingTimer); pollingTimer = null; }
+  }
+
+  async function pollRun(runId) {
+    stopPolling();
+    try {
+      var run = await fetchRun(token, runId);
+      lastKnownRunIds[run.id] = true;
+      renderRun(run);
+      if (run.status !== 'completed') {
+        pollingTimer = setTimeout(function () { pollRun(runId); }, 5000);
+      }
+    } catch (err) {
+      showMessage(triggerMsg, '刷新运行状态失败：' + err.message, 'warn');
+    }
+  }
+
+  async function refreshLatest() {
+    if (!token) return null;
+    clearMessage(triggerMsg);
+    try {
+      var runs = await fetchRuns(token, 5);
+      runs.forEach(function (r) { lastKnownRunIds[r.id] = true; });
+      if (runs.length) {
+        renderRun(runs[0]);
+        if (runs[0].status !== 'completed') pollRun(runs[0].id);
+      } else {
+        runBox.classList.remove('show');
+      }
+      return runs[0] || null;
+    } catch (err) {
+      showMessage(triggerMsg, err.message, 'bad');
+      return null;
+    }
+  }
+
+  async function triggerWorkflow() {
+    if (!token || triggering) return;
+    triggering = true;
+    updateTokenUI();
+    triggerBtn.classList.add('busy');
+    triggerBtn.textContent = '⏳ 正在触发…';
+    clearMessage(triggerMsg);
+    stopPolling();
+    try {
+      // 先记下已有的 run，触发后等待一个新的 run 出现
+      var before = await fetchRuns(token, 10);
+      before.forEach(function (r) { lastKnownRunIds[r.id] = true; });
+      await apiFetch(token, '/repos/' + CFG.owner + '/' + CFG.repo + '/actions/workflows/' + CFG.workflow + '/dispatches', {
+        method: 'POST',
+        body: { ref: CFG.ref }
+      });
+      showMessage(triggerMsg, '已触发！GitHub 正在排队创建运行，下面会自动出现运行状态…', 'ok');
+      var newRun = null;
+      for (var i = 0; i < 30; i++) {
+        await sleep(1500);
+        var nowRuns = await fetchRuns(token, 10);
+        for (var j = 0; j < nowRuns.length; j++) {
+          if (!lastKnownRunIds[nowRuns[j].id]) { newRun = nowRuns[j]; break; }
+        }
+        if (newRun) break;
+      }
+      if (newRun) {
+        renderRun(newRun);
+        showMessage(triggerMsg, '已触发！运行开始后大约 1–2 分钟发送邮件。完成后这里会显示「成功」。', 'ok');
+        if (newRun.status !== 'completed') pollRun(newRun.id);
+      } else {
+        showMessage(triggerMsg, '已触发，但 45 秒内还没有看到新运行出现。请稍点「刷新状态」或打开 Actions 页面查看。', 'warn');
+      }
+    } catch (err) {
+      showMessage(triggerMsg, err.message, 'bad');
+    } finally {
+      triggering = false;
+      triggerBtn.classList.remove('busy');
+      triggerBtn.textContent = '🚀 立即生成并发送';
+      updateTokenUI();
+    }
+  }
+
+  async function validateAndSave() {
+    var candidate = tokenInput.value.trim();
+    if (!candidate) {
+      showMessage(tokenMsg, '请先粘贴 Fine-grained token。', 'warn');
+      return;
+    }
+    if (candidate.indexOf('github_pat_') !== 0) {
+      showMessage(tokenMsg, '看起来不是 Fine-grained token（应以 github_pat_ 开头）。', 'warn');
+      return;
+    }
+    validating = true;
+    saveTokenBtn.disabled = true;
+    saveTokenBtn.textContent = '验证中…';
+    clearMessage(tokenMsg);
+    try {
+      var runs = await fetchRuns(candidate, 1);
+      token = candidate;
+      try { localStorage.setItem(TOKEN_KEY, token); } catch (e) {}
+      tokenInput.value = '';
+      updateTokenUI();
+      showMessage(tokenMsg, '验证成功，令牌已保存在本机浏览器。', 'ok');
+      if (runs.length) renderRun(runs[0]);
+      await refreshLatest();
+    } catch (err) {
+      showMessage(tokenMsg, err.message, 'bad');
+    } finally {
+      validating = false;
+      saveTokenBtn.disabled = false;
+      saveTokenBtn.textContent = '验证并保存令牌';
+    }
+  }
+
+  $('save-token-btn').addEventListener('click', validateAndSave);
+  tokenInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') validateAndSave();
+  });
+  $('clear-token-btn').addEventListener('click', function () {
+    stopPolling();
+    token = '';
+    try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+    runBox.classList.remove('show');
+    clearMessage(triggerMsg);
+    clearMessage(tokenMsg);
+    updateTokenUI();
+  });
+  triggerBtn.addEventListener('click', triggerWorkflow);
+  $('refresh-run-btn').addEventListener('click', refreshLatest);
+
+  updateTokenUI();
+  if (token) {
+    refreshLatest().then(function (latest) {
+      if (latest && latest.status !== 'completed') pollRun(latest.id);
+    });
+  }
+})();
+</script>
+</body>
+</html>
