@@ -134,9 +134,9 @@
   <section class="card" aria-labelledby="trigger-title">
     <div class="card-head">
       <h2 id="trigger-title">一键推送</h2>
-      <span id="token-badge" class="pill pill-gray">未设置触发密码</span>
+      <span id="token-badge" class="pill pill-gray">检查服务中…</span>
     </div>
-    <p class="muted" id="trigger-desc">第一次使用请在下方输入触发密码。设置好后点一次按钮即可立即推送，不需要 GitHub Token。</p>
+    <p class="muted" id="trigger-desc">打开页面即可使用，不需要 GitHub Token 或触发密码。点一次按钮，云端立即生成今日简报并发送到 QQ 邮箱。</p>
     <button id="trigger-btn" class="primary" type="button" disabled>🚀 立即生成并发送</button>
     <div id="trigger-message" class="message" role="status" aria-live="polite"></div>
 
@@ -153,35 +153,22 @@
     </div>
   </section>
 
-  <section class="card" aria-labelledby="token-title">
+  <section class="card" aria-labelledby="info-title">
     <div class="card-head">
-      <h2 id="token-title">触发密码</h2>
-      <span class="pill pill-gray">不需要 GitHub Token</span>
+      <h2 id="info-title">公共一键触发</h2>
+      <span class="pill pill-green">无需密码</span>
     </div>
-
-    <div id="token-unset">
-      <p>本页现在通过 <b>Cloudflare Worker</b> 触发推送，不需要输入 GitHub Token。只要输入一次触发密码，当前浏览器会记住它。</p>
-      <label for="token-input">触发密码</label>
-      <input id="token-input" type="password" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="输入你设置的触发密码">
-      <button id="save-token-btn" class="secondary" type="button">验证并记住密码</button>
-      <div id="token-message" class="message" role="status" aria-live="polite"></div>
-      <p class="muted">手机第一次打开时输入一次即可；之后浏览器会自动带上密码。密码只保存在本机浏览器，不会出现在网页源码里。</p>
-    </div>
-
-    <div id="token-set" hidden>
-      <p>✅ 已在当前浏览器记住触发密码（<span id="token-hint"></span>）。</p>
-      <button id="clear-token-btn" class="text-btn" type="button">清除本机保存的密码</button>
-    </div>
-
+    <p>现在打开页面就能直接点「🚀 立即生成并发送」，<b>不需要 GitHub Token，也不需要触发密码</b>。</p>
+    <p class="muted">注意：这个页面是公开的，任何人打开都可以触发。Cloudflare Worker 已加限制：只允许来自 <code>https://definelzx.github.io</code> 的页面请求；同一时间只允许一个运行；每天最多 20 次运行，避免被连续点击或滥用。</p>
     <details>
-      <summary>这个密码是怎么回事？</summary>
-      <p class="muted">Cloudflare Worker 会校验密码，只允许来自 <code>https://definelzx.github.io</code> 的请求，同一时间只允许一个运行，并限制每日触发次数。触发时也不会把密码显示在页面上；密码只在你的浏览器和 Worker 之间传递。</p>
-      <p class="muted">如果别人打开这个页面，他们看到的是「未设置触发密码」，无法触发。若有人拿到了你的密码，请告诉我来更换；或者在 Cloudflare 控制台修改 Worker 的 <code>TRIGGER_KEY</code> 变量。</p>
+      <summary>它是怎么工作的？</summary>
+      <p class="muted">点按钮后，页面会请求 Cloudflare Worker；Worker 用保存在服务端的 GitHub Token 调用 GitHub Actions 的 <code>workflow_dispatch</code>，云端生成今天的 B站简报并发送到 QQ 邮箱。GitHub Token 不在这个公开页面里。</p>
+      <p class="muted">每次运行约需 1–2 分钟，会产生真实的 DeepSeek 用量并计入每周 ¥5 预算。</p>
     </details>
   </section>
 
   <footer>
-    通过 Cloudflare Worker 安全触发 · 每次运行照常产生 DeepSeek 用量
+    公开一键触发 · 每天最多 20 次 · 每次运行照常产生 DeepSeek 用量
     <br><a href="https://github.com/definelzx/bilibili-daily-brief/actions" target="_blank" rel="noopener noreferrer">打开 Actions 运行记录</a> · <a href="/">返回首页</a>
   </footer>
 </main>
@@ -191,32 +178,26 @@
   'use strict';
 
   var WORKER_URL = 'https://bili-brief-trigger.definelzx-bili.workers.dev';
-  var KEY_STORAGE = 'biliBriefTriggerKey.v1';
-  var OLD_GH_TOKEN_KEY = 'biliBriefGhToken.v1';
-  var token = '';
+  // 旧版页面曾经保存过的密钥一律清掉。
   try {
-    // 旧版页面的 GitHub Token 不再使用，顺手清掉降低泄露风险。
-    localStorage.removeItem(OLD_GH_TOKEN_KEY);
-    token = localStorage.getItem(KEY_STORAGE) || '';
-  } catch (e) { token = ''; }
+    localStorage.removeItem('biliBriefGhToken.v1');
+    localStorage.removeItem('biliBriefTriggerKey.v1');
+  } catch (e) {}
+
+  var triggerBtn = document.getElementById('trigger-btn');
+  var triggerMsg = document.getElementById('trigger-message');
+  var tokenBadge = document.getElementById('token-badge');
+  var runBox = document.getElementById('run-box');
+  var runNumber = document.getElementById('run-number');
+  var runStatus = document.getElementById('run-status');
+  var runMeta = document.getElementById('run-meta');
+  var runLink = document.getElementById('run-link');
 
   var lastKnownRunId = null;
   var activeRunId = null;
   var pollingTimer = null;
   var triggering = false;
-
-  var $ = function (id) { return document.getElementById(id); };
-  var triggerBtn = $('trigger-btn');
-  var triggerMsg = $('trigger-message');
-  var tokenMsg = $('token-message');
-  var tokenInput = $('token-input');
-  var saveTokenBtn = $('save-token-btn');
-  var tokenBadge = $('token-badge');
-  var runBox = $('run-box');
-  var runNumber = $('run-number');
-  var runStatus = $('run-status');
-  var runMeta = $('run-meta');
-  var runLink = $('run-link');
+  var workerReady = false;
 
   function showMessage(el, text, kind) {
     el.textContent = text;
@@ -232,7 +213,6 @@
 
   function friendlyError(err) {
     var code = err && err.code ? err.code : '';
-    if (code === 'invalid_password') return '触发密码不正确，请重新输入。';
     if (code === 'forbidden_origin') return '当前页面来源不被允许，请通过 https://definelzx.github.io/bili-brief.html 打开。';
     if (code === 'worker_not_configured') return '触发服务尚未配置完成，请稍后再试。';
     if (code === 'already_running') return '已经有一个推送正在运行，请等它完成后再点。';
@@ -240,27 +220,22 @@
       var max = err.data && err.data.max_runs_per_day ? err.data.max_runs_per_day : '';
       return '今天已经触发了太多次' + (max ? '（上限 ' + max + ' 次）' : '') + '，明天再试吧。';
     }
-    if (code === 'worker_not_configured') return '触发服务尚未配置完成，请稍后再试。';
     if (code === 'github_dispatch_failed' || code === 'upstream_error') return '触发服务暂时出错，请稍后再试。';
     return (err && err.message) ? err.message : '请求失败，请稍后再试。';
   }
 
-  async function workerRequest(key, path, method) {
+  async function workerRequest(path, method) {
     var verb = method || 'GET';
-    var init = {
-      method: verb,
-      headers: { 'X-Trigger-Key': key },
-      cache: 'no-store'
-    };
+    var init = { method: verb, cache: 'no-store' };
     if (verb !== 'GET') {
-      init.headers['Content-Type'] = 'application/json';
+      init.headers = { 'Content-Type': 'application/json' };
       init.body = '{}';
     }
     var resp;
     try {
       resp = await fetch(WORKER_URL + path, init);
     } catch (err) {
-      throw new Error('连接触发服务失败，请检查网络后再试。');
+      throw new Error('连接触发服务失败，请检查网络后重试。');
     }
     var data = null;
     try { data = await resp.json(); } catch (err) { data = null; }
@@ -307,7 +282,7 @@
     var st = statusText(run);
     runStatus.textContent = st.text;
     runStatus.className = 'pill ' + st.cls;
-    var bits = ['触发方式：' + (run.event === 'workflow_dispatch' ? '手动一键推送' : (run.event || '未知'))];
+    var bits = ['触发方式：' + (run.event === 'workflow_dispatch' ? '页面一键推送' : (run.event || '未知'))];
     if (run.created_at) bits.push('创建时间：' + formatDate(run.created_at));
     if (run.status === 'completed' && run.updated_at) bits.push('完成时间：' + formatDate(run.updated_at));
     if (run.status === 'completed' && run.conclusion === 'success') bits.push('邮件应该已经发出，请查收 QQ 邮箱');
@@ -316,22 +291,15 @@
     runLink.href = run.html_url || 'https://github.com/definelzx/bilibili-daily-brief/actions';
   }
 
-  function updateTokenUI() {
-    if (token) {
-      tokenBadge.textContent = '已设置触发密码';
+  function updateUI() {
+    if (workerReady) {
+      tokenBadge.textContent = '已就绪';
       tokenBadge.className = 'pill pill-green';
-      $('token-unset').hidden = true;
-      $('token-set').hidden = false;
-      $('token-hint').textContent = '尾号 ' + token.slice(-4);
-      $('trigger-desc').textContent = '点一次按钮：云端立即生成今日简报并发送到 QQ 邮箱；运行状态会自动更新。';
     } else {
-      tokenBadge.textContent = '未设置触发密码';
+      tokenBadge.textContent = '检查服务中…';
       tokenBadge.className = 'pill pill-gray';
-      $('token-unset').hidden = false;
-      $('token-set').hidden = true;
-      $('trigger-desc').textContent = '第一次使用请在下方输入触发密码。设置好后点一次按钮即可立即推送，不需要 GitHub Token。';
     }
-    triggerBtn.disabled = !token || triggering || !!activeRunId;
+    triggerBtn.disabled = !workerReady || triggering || !!activeRunId;
     if (!triggering) {
       triggerBtn.textContent = activeRunId ? '⏳ 运行中，请稍候…' : '🚀 立即生成并发送';
     }
@@ -347,8 +315,9 @@
 
   async function pollOnce() {
     try {
-      var data = await workerRequest(token, '/status');
+      var data = await workerRequest('/status');
       var run = data && data.run ? data.run : null;
+      workerReady = true;
       if (run) {
         lastKnownRunId = run.id;
         renderRun(run);
@@ -357,56 +326,65 @@
         activeRunId = null;
         runBox.classList.remove('show');
       }
-      updateTokenUI();
+      updateUI();
       if (activeRunId) schedulePolling(5000);
     } catch (err) {
-      if (err.code === 'invalid_password') {
-        showMessage(triggerMsg, '触发密码已失效或错误，请清除后重新输入。', 'bad');
-      } else {
-        showMessage(triggerMsg, '刷新状态失败：' + friendlyError(err), 'warn');
-      }
+      workerReady = false;
+      updateUI();
+      showMessage(triggerMsg, '刷新状态失败：' + friendlyError(err), 'warn');
     }
   }
 
   async function refreshLatest(showError) {
-    if (!token) return null;
     if (showError !== false) clearMessage(triggerMsg);
     try {
-      var data = await workerRequest(token, '/status');
+      var data = await workerRequest('/status');
       var run = data && data.run ? data.run : null;
+      workerReady = true;
       lastKnownRunId = run ? run.id : null;
       renderRun(run);
       activeRunId = run && run.status !== 'completed' ? run.id : null;
-      updateTokenUI();
+      updateUI();
       if (activeRunId) schedulePolling(4000);
       return run;
     } catch (err) {
+      workerReady = false;
+      updateUI();
       showMessage(triggerMsg, friendlyError(err), 'bad');
       return null;
     }
   }
 
   async function triggerWorkflow() {
-    if (!token || triggering || activeRunId) return;
+    if (triggering || activeRunId) return;
     triggering = true;
-    updateTokenUI();
+    updateUI();
     triggerBtn.classList.add('busy');
     triggerBtn.textContent = '⏳ 正在触发…';
     clearMessage(triggerMsg);
     stopPolling();
     var previousId = lastKnownRunId;
     try {
-      var before = await workerRequest(token, '/status');
+      var before = await workerRequest('/status');
+      workerReady = true;
       if (before && before.run) {
         previousId = before.run.id;
         lastKnownRunId = before.run.id;
+        if (before.run.status !== 'completed') {
+          activeRunId = before.run.id;
+          renderRun(before.run);
+          updateUI();
+          showMessage(triggerMsg, '已经有一个推送正在运行，等它完成后再点。', 'warn');
+          schedulePolling(4000);
+          return;
+        }
       }
-      await workerRequest(token, '/trigger', 'POST');
+      await workerRequest('/trigger', 'POST');
       showMessage(triggerMsg, '已触发！正在等待 GitHub 创建运行…', 'ok');
       var newRun = null;
       for (var i = 0; i < 30; i++) {
         await sleep(1500);
-        var data = await workerRequest(token, '/status');
+        var data = await workerRequest('/status');
         var run = data && data.run ? data.run : null;
         if (run && run.id !== previousId) { newRun = run; break; }
       }
@@ -414,7 +392,7 @@
         lastKnownRunId = newRun.id;
         renderRun(newRun);
         activeRunId = newRun.status !== 'completed' ? newRun.id : null;
-        updateTokenUI();
+        updateUI();
         showMessage(triggerMsg, '已触发！生成约需 1–2 分钟，完成后这里会显示「成功」，然后去 QQ 邮箱查收。', 'ok');
         if (activeRunId) schedulePolling(3000);
       } else {
@@ -428,100 +406,23 @@
         renderRun(active);
         showMessage(triggerMsg, '已经有一个推送正在运行，等它完成后再点。', 'warn');
         schedulePolling(5000);
-      } else if (err.code === 'invalid_password') {
-        showMessage(triggerMsg, '触发密码不正确，请清除后重新输入。', 'bad');
       } else {
         showMessage(triggerMsg, friendlyError(err), 'bad');
       }
     } finally {
       triggering = false;
       triggerBtn.classList.remove('busy');
-      updateTokenUI();
+      updateUI();
     }
   }
 
-  async function validateAndSave() {
-    var candidate = tokenInput.value.trim();
-    if (!candidate) {
-      showMessage(tokenMsg, '请先输入触发密码。', 'warn');
-      return;
-    }
-    saveTokenBtn.disabled = true;
-    saveTokenBtn.textContent = '验证中…';
-    clearMessage(tokenMsg);
-    try {
-      var data = await workerRequest(candidate, '/status');
-      token = candidate;
-      try { localStorage.setItem(KEY_STORAGE, token); } catch (e) {}
-      tokenInput.value = '';
-      updateTokenUI();
-      showMessage(triggerMsg, '触发密码验证成功，可以点上面的按钮了。', 'ok');
-      var run = data && data.run ? data.run : null;
-      lastKnownRunId = run ? run.id : null;
-      if (run) {
-        renderRun(run);
-        activeRunId = run.status !== 'completed' ? run.id : null;
-        updateTokenUI();
-        if (activeRunId) schedulePolling(4000);
-      }
-    } catch (err) {
-      showMessage(tokenMsg, friendlyError(err), 'bad');
-    } finally {
-      saveTokenBtn.disabled = false;
-      saveTokenBtn.textContent = '验证并记住密码';
-    }
-  }
-
-  async function importKeyFromHash() {
-    var raw = window.location.hash ? window.location.hash.slice(1) : '';
-    if (!raw) return;
-    var params = new URLSearchParams(raw);
-    var secret = params.get('k');
-    if (!secret) return;
-    // 不把密码留在地址栏/历史记录里
-    try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) {}
-    try {
-      var data = await workerRequest(secret, '/status');
-      token = secret;
-      try { localStorage.setItem(KEY_STORAGE, token); } catch (e) {}
-      updateTokenUI();
-      var run = data && data.run ? data.run : null;
-      lastKnownRunId = run ? run.id : null;
-      if (run) {
-        renderRun(run);
-        activeRunId = run.status !== 'completed' ? run.id : null;
-        updateTokenUI();
-        if (activeRunId) schedulePolling(4000);
-      }
-      showMessage(triggerMsg, '触发密码已自动填入并记住，现在可以点按钮了。', 'ok');
-    } catch (err) {
-      token = '';
-      updateTokenUI();
-      showMessage(tokenMsg, '链接里的触发密码无效：' + friendlyError(err), 'bad');
-    }
-  }
-
-  $('save-token-btn').addEventListener('click', validateAndSave);
-  tokenInput.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') validateAndSave();
-  });
-  $('clear-token-btn').addEventListener('click', function () {
-    stopPolling();
-    token = '';
-    activeRunId = null;
-    lastKnownRunId = null;
-    try { localStorage.removeItem(KEY_STORAGE); } catch (e) {}
-    runBox.classList.remove('show');
-    clearMessage(triggerMsg);
-    clearMessage(tokenMsg);
-    updateTokenUI();
-  });
   triggerBtn.addEventListener('click', triggerWorkflow);
-  $('refresh-run-btn').addEventListener('click', function () { refreshLatest(true); });
+  document.getElementById('refresh-run-btn').addEventListener('click', function () { refreshLatest(true); });
 
-  updateTokenUI();
-  if (token) refreshLatest(false);
-  importKeyFromHash();
+  updateUI();
+  refreshLatest(false).then(function () {
+    if (activeRunId) schedulePolling(4000);
+  });
 })();
 </script>
 </body>
